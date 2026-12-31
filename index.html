@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House walkthrough</title>
+<meta name="claude:search" content="Interactive 3D walkthrough of a furnished three-bedroom apartment in warm late-afternoon light. Walk with WASD and the mouse, click floor hotspots or the floor plan to travel between rooms, or play the guided tour. A real-time virtual tour, like an architectural visualisation viewer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23221713'/%3E%3Cpath d='M7 25V13l9-6 9 6v12h-6v-7h-6v7z' fill='%23e3a765'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#1b120f;--panel:rgba(27,18,15,.62);--line:rgba(255,240,225,.14);--text:#f8f1e9;--soft:#d5c7ba;--camel:#e3a765;--wine:#8e2f35;--ease:cubic-bezier(.22,.8,.24,1)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--text);font:500 15px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas#view.drag{cursor:grabbing}canvas#view.hit{cursor:pointer}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--camel);outline-offset:2px}
+.glass{background:var(--panel);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);border:1px solid var(--line)}
+#ui{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .9s var(--ease)}
+.live #ui{opacity:1}#ui>*{pointer-events:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view of the apartment"></canvas>
+
+<style>
+#gate{position:fixed;inset:0;z-index:20;display:grid;align-items:end;background:var(--ink) url(tex/hero.webp) center/cover;transition:opacity 1.1s var(--ease),visibility 0s 1.1s}
+#gate::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(20,12,9,.88),rgba(20,12,9,.25) 55%,rgba(20,12,9,.12))}
+.live #gate{opacity:0;visibility:hidden}
+#gate>div{position:relative;display:flex;flex-wrap:wrap;gap:28px 64px;align-items:flex-end;justify-content:space-between;padding:clamp(24px,5vw,72px)}
+#gate h1{margin:0 0 10px;font-weight:600;font-size:clamp(40px,7vw,84px);line-height:1;letter-spacing:-.035em}
+#gate p{margin:0;max-width:44ch;font-size:17px;color:var(--soft)}
+#start{width:min(300px,100%)}
+#bar{height:3px;border-radius:3px;background:rgba(255,240,225,.2);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--camel);transition:width .3s}
+#msg{margin-top:12px;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+#enter{display:none;width:100%;height:56px;border-radius:14px;background:var(--text);color:var(--ink);font-weight:600;font-size:17px;transition:background .25s,transform .25s var(--ease)}
+#enter:hover{background:var(--camel);transform:translateY(-2px)}
+.ready #enter{display:block}.ready #bar,.ready #msg{display:none}
+</style>
+<section id="gate"><div>
+  <div><h1>House</h1><p>Walk through the finished apartment at your own pace: eleven spaces, lit by the last sun of the afternoon.</p></div>
+  <div id="start"><div id="bar"><i></i></div><div id="msg" role="status">Opening the doors</div><button id="enter">Step inside</button></div>
+</div></section>
+
+<style>
+#place{position:absolute;left:28px;top:24px;text-shadow:0 1px 18px rgba(0,0,0,.45)}
+#place b{display:block;font-weight:600;font-size:30px;line-height:1.1;letter-spacing:-.02em;transition:opacity .35s,transform .5s var(--ease)}
+#place span{color:var(--text);opacity:.86;font-size:14px;transition:opacity .35s .05s}
+#place.swap b{opacity:0;transform:translateY(8px)}#place.swap span{opacity:0}
+#tools{position:absolute;right:24px;top:24px;display:flex;gap:4px;padding:5px;border-radius:16px}
+#tools button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;transition:background .2s}
+#tools button:hover{background:rgba(255,240,225,.14)}#tools button[aria-pressed=true]{background:var(--camel);color:var(--ink)}
+#tools svg,.ico{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#dock{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100% - 540px);display:flex;gap:2px;padding:5px;border-radius:16px;overflow-x:auto;scrollbar-width:none}
+#dock button{flex:none;height:44px;padding:0 15px;border-radius:12px;font-size:15px;color:var(--soft);white-space:nowrap;transition:background .25s,color .25s}
+#dock.more{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}
+#dock button:hover{color:var(--text);background:rgba(255,240,225,.1)}#dock button[aria-current=true]{background:var(--text);color:var(--ink)}
+#map{position:absolute;right:24px;bottom:24px;width:232px;padding:8px;border-radius:18px;transition:opacity .3s,transform .4s var(--ease)}
+#map.off{opacity:0;transform:translateY(12px);pointer-events:none}
+#plan{position:relative;border-radius:11px;overflow:hidden;cursor:pointer;aspect-ratio:1600/1280}
+#plan img{display:block;width:100%;height:100%;object-fit:cover}
+#plan i{position:absolute;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:var(--text);border:2px solid var(--ink)}
+#me{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;pointer-events:none}
+#keys{position:absolute;left:28px;bottom:28px;font-size:14px;color:var(--text);opacity:.9;text-shadow:0 1px 12px rgba(0,0,0,.6);transition:opacity .6s}
+#keys kbd{font:inherit;font-weight:600;font-size:13px;padding:2px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--line);text-shadow:none}
+#keys p{margin:7px 0 0}
+#aim{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none!important}
+.locked #aim{opacity:.85}.locked.aimhit #aim{transform:scale(2.4);background:var(--camel)}
+#tags{position:absolute;inset:0;pointer-events:none!important;overflow:hidden}
+.tag{position:absolute;left:0;top:0;height:36px;padding:0 14px 0 11px;border-radius:18px;display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap;pointer-events:auto;will-change:transform,opacity;transition:background .2s,color .2s}
+.tag::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--camel)}
+.tag:hover,.tag.on{background:var(--text);color:var(--ink)}
+#stick{position:absolute;left:26px;bottom:96px;width:116px;height:116px;border-radius:50%;display:none;touch-action:none}
+#stick i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:var(--text);opacity:.9}
+#sheet{position:absolute;right:24px;top:92px;width:300px;padding:20px;border-radius:18px;opacity:0;transform:translateY(-8px);visibility:hidden;transition:opacity .25s,transform .35s var(--ease),visibility 0s .25s}
+#sheet.open{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+#sheet h2{margin:0 0 14px;font-size:18px;font-weight:600}
+#sheet label,#sheet .row{display:block;margin:0 0 18px;font-size:14px;color:var(--soft)}
+#sheet input[type=range]{display:block;width:100%;height:28px;margin:4px 0 0;accent-color:var(--camel)}
+.seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;margin-top:8px;padding:3px;border-radius:12px;background:rgba(255,240,225,.1)}
+.seg button{height:38px;border-radius:9px;font-size:14px;color:var(--soft)}.seg button[aria-pressed=true]{background:var(--text);color:var(--ink)}
+#sheet dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px;color:var(--soft)}#sheet dt{color:var(--text);font-weight:600}#sheet dd{margin:0}
+@media(max-width:1760px){#dock{left:24px;transform:none;max-width:calc(100% - 296px)}#keys{bottom:92px}}
+#ui::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(20,12,9,.3),transparent 130px),linear-gradient(to top,rgba(20,12,9,.22),transparent 150px)}
+#ui>*{z-index:1}#tags{z-index:0}
+@media(max-width:760px),(pointer:coarse){#keys{display:none}#map{width:148px;bottom:92px;right:16px;padding:5px}#dock{left:16px;right:16px;bottom:16px;max-width:none}#place{left:18px;top:18px}#place b{font-size:23px}#tools{right:12px;top:14px}#stick{left:18px;bottom:92px}}
+@media(max-width:480px){#sheet{right:12px;left:12px;width:auto}#place{top:78px}}
+.touch #stick{display:block}.touch #lock{display:none}
+</style>
+<main id="ui">
+  <div id="tags"></div>
+  <div id="place" aria-live="polite"><b></b><span></span></div>
+  <nav id="tools" class="glass" aria-label="View controls">
+    <button id="tour" title="Guided tour (T)" aria-label="Guided tour" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+    <button id="lock" title="Mouse look (M)" aria-label="Mouse look" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="6.5" y="3.5" width="11" height="17" rx="5.5"/><path d="M12 7v3.5"/></svg></button>
+    <button id="mapb" title="Floor plan (P)" aria-label="Floor plan" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 11h7M11 4v10M15 20v-6h5"/></svg></button>
+    <button id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="set" title="Settings and help (H)" aria-label="Settings and help" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  </nav>
+  <div id="keys"><p><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to walk, <kbd>Shift</kbd> to hurry</p><p>Move the mouse to look, <kbd>Esc</kbd> frees the cursor</p></div>
+  <nav id="dock" class="glass" aria-label="Rooms"></nav>
+  <div id="map" class="glass"><div id="plan"><img src="tex/plan.webp" alt="Floor plan. Click a spot to walk there." draggable="false"><svg id="me" viewBox="-22 -22 44 44"><path d="M0 0-11-19A22 22 0 0 1 11-19Z" fill="#8e2f35" opacity=".45"/><circle r="6" fill="#8e2f35" stroke="#fff" stroke-width="2.5"/></svg></div></div>
+  <div id="stick" class="glass"><i></i></div>
+  <section id="sheet" class="glass" aria-label="Settings and help"><h2>Settings</h2>
+    <div class="row">Picture quality<div class="seg" id="qual"><button data-q="low">Fast</button><button data-q="mid">Balanced</button><button data-q="high">Best</button></div></div>
+    <label>Look speed<input id="sens" type="range" min=".3" max="2.2" step=".05" value="1"></label>
+    <label>Walking speed<input id="speed" type="range" min=".5" max="1.8" step=".05" value="1"></label>
+    <dl><dt>W A S D</dt><dd>Walk, or arrow keys</dd><dt>Click</dt><dd>Travel to a hotspot or a spot on the floor</dd><dt>1 to 9, 0</dt><dd>Jump to a room</dd><dt>M, T, P, F</dt><dd>Mouse look, tour, plan, full screen</dd></dl>
+  </section>
+  <div id="aim"></div>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
